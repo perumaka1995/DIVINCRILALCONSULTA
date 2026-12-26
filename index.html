@@ -190,10 +190,7 @@ function cruces(){const tit=k=>[...nodos.get(k).tipos].some(t=>t.startsWith('Tit
 function listaTitulares(){const f=document.getElementById('ficha');if(!f)return;
  let c=document.getElementById('titulares');if(!c){c=document.createElement('div');c.id='titulares';c.style.cssText='display:flex;flex-wrap:wrap;gap:8px;margin:10px 0';f.before(c)}
  let v=document.getElementById('cruces');if(!v){v=document.createElement('div');v.id='cruces';c.after(v)}
- const x=cruces(),nom=k=>esc(largo(nodos.get(k))),vistos=new Set();
- const filas=x.flatMap(([k,t,es])=>{if(!es)return[`<tr><td>${nom(k)}</td><td>${t.map(nom).join(' / ')}</td></tr>`];
-  return t.filter(o=>{const id=[k,o].sort().join('|');if(vistos.has(id))return false;vistos.add(id);return true}).map(o=>`<tr><td>${nom(k)} (titular)</td><td>${nom(o)}</td></tr>`)});
- v.innerHTML=filas.length?`<article class="ficha"><h3>Vinculaciones entre titulares: ${filas.length}</h3><div style="overflow:auto"><table><tr><th>Número que se cruza</th><th>Vinculado con</th></tr>${filas.join('')}</table></div></article>`:'';
+ v.innerHTML=nodos.size?'<button class="ghost" onclick="abrirMapa()" style="margin:6px 0">🕸 Ver mapa de vínculos</button>':'';
  c.innerHTML=[...nodos].filter(([k,n])=>[...n.tipos].some(t=>t.startsWith('Titular'))).map(([k,n])=>`<button class="ghost" data-k="${esc(k)}" onclick="consultar(this.dataset.k)">${esc(largo(n))} (${n.v.size})</button>`).join('')}
 const largo=n=>[...n.nombres].sort((a,b)=>b.length-a.length)[0];
 const partes=k=>{const s=largo(nodos.get(k)),m=s.match(/^(\S*\d\S*)\s*(.*)$/);return m?[m[1],m[2]]:[s,'']};
@@ -237,9 +234,9 @@ fichaRed=function(k){const n=nodos.get(k);if(!n)return'';const d=perfil(k),num=p
  const tabla=contactosHTML(k).replace(/^<article class="ficha"><h3>[\s\S]*?<\/h3><p>[\s\S]*?<\/p>/,'').replace(/<\/article>$/,'');
  return `<article class="ficha perfil"><div class="cab"><div class="foto">${d.foto?`<img src="${esc(d.foto)}" alt="Foto">`:'<span>Sin foto</span>'}</div>
  <div><div class="tel">${esc(num)}</div><h2>${esc(d.nombre||'Sin nombre')}</h2>${d.alias?`<span class="chip">Alias: ${esc(d.alias)}</span>`:''}${d.organizacion?`<span class="chip org">${esc(d.organizacion)}</span>`:''}
- <p><button class="primary ghost" data-k="${esc(k)}" onclick="editarFicha(this.dataset.k)">✎ Editar ficha y foto</button></p></div></div>
+ <p><button class="primary ghost" data-k="${esc(k)}" onclick="editarFicha(this.dataset.k)">✎ Editar ficha y foto</button> <button class="ghost" data-k="${esc(k)}" onclick="abrirMapa(this.dataset.k)">🕸 Ver en mapa</button></p></div></div>
  <div class="datos">${CAMPOS.slice(3).concat([['pais','País']]).map(([c,t])=>`<div${c==='obs'?' class="ancho"':''}><small>${t}</small><b>${esc((c==='pais'?[...new Set([...n.tipos].map(x=>x.replace('Titular · ','').toUpperCase()))].join(', '):d[c])||'—')}</b></div>`).join('')}</div>
- <details open><summary>Contactos y vinculaciones (${n.v.size})</summary>${tabla}</details></article>`};
+ <details><summary>Contactos y vinculaciones (${n.v.size})</summary>${tabla}</details></article>`};
 const consultarNumero=consultar;
 consultar=function(valor){const crudo=String(valor||document.getElementById('q').value).trim(),out=document.getElementById('ficha'),k=nodos.has(crudo)?crudo:limpio(crudo);
  if(nodos.has(k)){out.innerHTML=fichaRed(k);out.scrollIntoView({behavior:'smooth'});return}
@@ -255,6 +252,38 @@ function editarFicha(k){const d=perfil(k),m=document.createElement('dialog');m.c
  m.querySelector('[data-a=ok]').onclick=async()=>{try{const nuevo={foto:d.foto||''};CAMPOS.forEach(([c])=>nuevo[c]=m.querySelector(`[name=${c}]`).value.trim());const f=m.querySelector('[name=f]').files[0];if(f)nuevo.foto=await achicar(f);await guardarPerfil(k,nuevo);m.close();consultar(k)}catch(e){alert('No se pudo guardar la ficha.')}}}
 </script>
 <style>.perfil{padding:24px;border-left:5px solid var(--gold2)}.cab{display:flex;gap:24px;flex-wrap:wrap}.foto{width:170px;height:210px;border:2px solid var(--gold2);border-radius:12px;display:grid;place-items:center;overflow:hidden}.foto img{width:100%;height:100%;object-fit:cover}.tel{font-size:30px;font-weight:800;color:var(--gold2)}.perfil h2{margin:4px 0 10px}.chip{display:inline-block;border:1px solid var(--line);border-radius:20px;padding:4px 12px;margin-right:6px}.chip.org{background:var(--gold2);color:#0b1a32;font-weight:700}.datos{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:18px 0}.datos>div{background:#10223f;border-radius:10px;padding:12px}.datos .ancho{grid-column:1/-1}.datos small{display:block;opacity:.7;text-transform:uppercase}.perfil summary{cursor:pointer;color:var(--gold2);font-weight:700}.editor{width:min(520px,92vw);background:#0b1a32;color:#fff;border:1px solid var(--gold2);border-radius:14px}.editor label{display:block;margin:8px 0;font-size:13px}.editor input,.editor textarea{display:block;width:100%;box-sizing:border-box;margin-top:4px;padding:8px}</style>
+<script>
+const COLORES=['#2f81f7','#2ea043','#a371f7','#f0883e','#39c5cf','#db61a2','#d4a72c','#8b949e'];
+function abrirMapa(foco){
+ const esT=k=>[...nodos.get(k).tipos].some(t=>t.startsWith('Titular'));
+ const T=[...nodos.keys()].filter(esT),color=k=>COLORES[T.indexOf(k)%COLORES.length],de=k=>[...nodos.get(k).v.keys()].filter(esT);
+ const pos=new Map(),R=T.length>1?850:0;
+ T.forEach((k,i)=>{const g=2*Math.PI*i/T.length-Math.PI*.75;pos.set(k,[R*Math.cos(g),R*Math.sin(g)])});
+ const solos=new Map(T.map(k=>[k,[]])),grupos=new Map();
+ for(const k of nodos.keys()){if(esT(k))continue;const t=de(k);if(t.length===1)solos.get(t[0]).push(k);else if(t.length>1){const id=t.sort().join('|');grupos.set(id,[...(grupos.get(id)||[]),k])}}
+ solos.forEach((lista,t)=>{const[x,y]=pos.get(t);let i=0;for(let r=230;i<lista.length;r+=110){const n=Math.min(lista.length-i,Math.floor(2*Math.PI*r/125));for(let j=0;j<n;j++){const g=2*Math.PI*j/n+r/300;pos.set(lista[i++],[x+r*Math.cos(g),y+r*Math.sin(g)])}}});
+ let gi=0;grupos.forEach((lista,id)=>{const t=id.split('|'),c=[0,1].map(d=>t.reduce((a,k)=>a+pos.get(k)[d],0)/t.length);lista.forEach((k,i)=>pos.set(k,[c[0]+(i-(lista.length-1)/2)*140,c[1]+(gi%3-1)*130]));gi++});
+ let ver=new Set(pos.keys());if(foco&&nodos.has(foco))ver=new Set([foco,...nodos.get(foco).v.keys()]);
+ let lineas='',puntos='';const hechas=new Set();
+ ver.forEach(a=>nodos.get(a).v.forEach((_,b)=>{const id=[a,b].sort().join('|');if(!ver.has(b)||!pos.has(a)||!pos.has(b)||hechas.has(id))return;hechas.add(id);
+  const t=esT(a)?a:b,fuerte=(esT(a)&&esT(b))||(!esT(a)&&de(a).length>1)||(!esT(b)&&de(b).length>1);
+  lineas+=`<line x1="${pos.get(a)[0]}" y1="${pos.get(a)[1]}" x2="${pos.get(b)[0]}" y2="${pos.get(b)[1]}" stroke="${fuerte?'#ff4d4f':esT(t)?color(t):'#8b949e'}" stroke-width="${fuerte?4:1.5}" opacity="${fuerte?1:.55}"/>`}));
+ ver.forEach(k=>{if(!pos.has(k))return;const[x,y]=pos.get(k),tit=esT(k),cruce=!tit&&de(k).length>1,[num,nom]=partes(k),r=tit?48:cruce?26:17;
+  puntos+=`<g data-k="${esc(k)}" style="cursor:pointer"><circle cx="${x}" cy="${y}" r="${r}" fill="${tit?color(k):cruce?'#ff4d4f':color(de(k)[0])}" stroke="#fff" stroke-width="${tit?5:2}"/><text x="${x}" y="${y+r*.35}" text-anchor="middle" font-size="${r}" pointer-events="none">👤</text><text x="${x}" y="${y+r+16}" text-anchor="middle" font-size="${tit?20:12}" font-weight="${tit||cruce?700:400}" fill="#fff">${esc(num)}</text><text x="${x}" y="${y+r+(tit?38:30)}" text-anchor="middle" font-size="${tit?18:11}" fill="#cbd5e1">${esc(nom.slice(0,tit?34:20))}</text></g>`});
+ const m=document.createElement('dialog');m.style.cssText='width:96vw;height:92vh;max-width:none;max-height:none;padding:0;background:#061022;color:#fff;border:1px solid #d9a93a;border-radius:12px;overflow:hidden';
+ m.innerHTML=`<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:8px 12px;font-size:12px"><button class="ghost" data-z=".8">＋</button><button class="ghost" data-z="1.25">－</button>${T.map(k=>`<span><b style="color:${color(k)}">●</b> ${esc(partes(k)[1].slice(0,28))}</span>`).join('')}<span><b style="color:#ff4d4f">●</b> Número en común / cruce</span><button class="ghost" data-x style="margin-left:auto">Cerrar</button></div><svg style="width:100%;height:calc(100% - 64px);touch-action:none">${lineas}${puntos}</svg>`;
+ document.body.append(m);m.showModal();m.onclose=()=>m.remove();m.querySelector('[data-x]').onclick=()=>m.close();
+ const svg=m.querySelector('svg'),xy=[...ver].filter(k=>pos.has(k)).map(k=>pos.get(k)),xs=xy.map(p=>p[0]),ys=xy.map(p=>p[1]);
+ let v=[Math.min(...xs)-150,Math.min(...ys)-120,Math.max(...xs)-Math.min(...xs)+300,Math.max(...ys)-Math.min(...ys)+260];
+ const pinta=()=>svg.setAttribute('viewBox',v.join(' ')),zoom=f=>{v=[v[0]+v[2]*(1-f)/2,v[1]+v[3]*(1-f)/2,v[2]*f,v[3]*f];pinta()};pinta();
+ m.querySelectorAll('[data-z]').forEach(b=>b.onclick=()=>zoom(+b.dataset.z));
+ svg.onwheel=e=>{e.preventDefault();zoom(e.deltaY>0?1.15:.87)};
+ let ini=null,movio=false,sel=null;
+ svg.onpointerdown=e=>{ini=[e.clientX,e.clientY];movio=false;sel=e.target.closest('g');svg.setPointerCapture(e.pointerId)};
+ svg.onpointermove=e=>{if(!ini)return;const f=Math.max(v[2]/svg.clientWidth,v[3]/svg.clientHeight),dx=e.clientX-ini[0],dy=e.clientY-ini[1];if(Math.abs(dx)+Math.abs(dy)>3)movio=true;v[0]-=dx*f;v[1]-=dy*f;ini=[e.clientX,e.clientY];pinta()};
+ svg.onpointerup=()=>{ini=null;if(!movio&&sel){m.close();consultar(sel.dataset.k)}};
+}
+</script>
 <style>.ficha{border:1px solid var(--line);border-radius:12px;background:#0b1a32;padding:16px;margin:10px 0}.ficha dl{display:grid;grid-template-columns:minmax(100px,180px) 1fr;gap:6px 14px;margin:8px 0 0;font-size:14px}.ficha dt{color:var(--gold2)}.ficha dd{margin:0;overflow-wrap:anywhere}.motivo{color:var(--gold2);font-weight:700;margin:0 0 8px}</style>
 <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 <script type="module">
