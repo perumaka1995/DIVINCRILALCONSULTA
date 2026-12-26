@@ -104,7 +104,7 @@ table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:14px 16p
   <div class="section-title"><div><h3>Directorio de registros</h3><p>El espacio inicia vacío. Agregue únicamente información que esté autorizado a gestionar.</p></div><button class="gold-btn" onclick="openModal()">＋ Nuevo registro</button></div>
   <div class="toolbar"><input id="q" inputmode="tel" placeholder="Consultar número: ficha y vinculaciones" onkeydown="if(event.key==='Enter')consultar()"><button class="gold-btn" onclick="consultar()">Consultar</button></div>
   <div id="ficha"></div>
-  <div class="toolbar"><input id="search" placeholder="Buscar por número, nombre o alias..." oninput="render()"><button class="ghost" onclick="document.getElementById('importFile').click()">Cargar archivo JSON</button><button class="gold-btn" onclick="document.getElementById('xl').click()">Cargar Excel</button><input id="xl" type="file" accept=".xlsx,.xls,.csv" hidden></div>
+  <div class="toolbar"><input id="search" placeholder="Buscar por número, nombre o alias..." oninput="render()"><button class="ghost" onclick="document.getElementById('importFile').click()">Cargar archivo JSON</button><button class="gold-btn" onclick="document.getElementById('xl').click()">Cargar Excel</button><button class="ghost" onclick="vaciarRed()">Vaciar vinculaciones</button><input id="xl" type="file" accept=".xlsx,.xls,.csv" hidden></div>
   <div class="table-wrap" id="tableWrap"></div>
  </main>
  <div class="footer">DIVREINT LA LIBERTAD · DELTA 07　|　INTERFAZ DE GESTIÓN</div>
@@ -163,6 +163,33 @@ function importData(e){const f=e.target.files[0];if(!f)return;const reader=new F
 <script>
 const limpio=v=>String(v||'').replace(/\D/g,'').replace(/^51(?=9\d{8}$)/,'');
 const texto=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
+let red={e:[],l:[]},nodos=new Map();
+const clave=t=>{const m=String(t).match(/\d{9,15}/);return m?limpio(m[0]):texto(t)};
+function leerI2(hojas){
+ const red={e:[],l:[]};let ok=false;
+ hojas.forEach(h=>{const f0=h.find(f=>/^\d{8,15}$/.test(String(f[1]).trim())&&texto(f[6]).startsWith('comunicacion'));
+  if(f0){ok=true;const junta=(n,m)=>(String(n).trim()+' '+String(m||'').replace(/\s+/g,' ').trim()).trim();
+   h.forEach(f=>{if(!/^\d{8,15}$/.test(String(f[1]).trim())||!String(f[3]).trim())return;const A=junta(f[1],f[0]),B=junta(f[3],f[4]);
+    red.e.push({n:A,t:'Titular · '+(f[2]||'')},{n:B,t:String(f[5]||'')});red.l.push({a:A,b:B,t:[f[6],f[8]].filter(Boolean).join(' · ')})});return}
+  const t=(h[0]||[]).map(texto),i=n=>t.indexOf(n),a=i('entidad a'),b=i('entidad b'),et=i('etiqueta'),ti=i('tipo');
+  if(a>=0&&b>=0){ok=true;h.slice(1).forEach(f=>{if(f[a]&&f[b])red.l.push({a:String(f[a]),b:String(f[b]),t:[f[et],f[ti]].filter(x=>x&&x!=='Enlace').join(' · ')})})}
+  else if(et>=0&&i('identidad')>=0)h.slice(1).forEach(f=>{if(f[et])red.e.push({n:String(f[et]),t:String(f[ti]||'')})})});
+ return ok?red:null}
+function unir(x,y){const e=new Map(),l=new Map();
+ [...x.e,...y.e].forEach(o=>e.set(o.n+'|'+o.t,o));
+ [...x.l,...y.l].forEach(o=>l.set([clave(o.a),clave(o.b)].sort().join('|')+'|'+o.t,o));
+ return{e:[...e.values()],l:[...l.values()]}}
+function armar(){nodos=new Map();
+ const nodo=n=>{const k=clave(n);if(!nodos.has(k))nodos.set(k,{nombres:new Set(),tipos:new Set(),v:new Map()});nodos.get(k).nombres.add(n);return k};
+ red.e.forEach(e=>{const k=nodo(e.n);if(e.t)nodos.get(k).tipos.add(e.t)});
+ red.l.forEach(l=>{const a=nodo(l.a),b=nodo(l.b);if(a===b)return;
+  [[a,b],[b,a]].forEach(([x,y])=>{const v=nodos.get(x).v;if(!v.has(y))v.set(y,new Set());v.get(y).add(l.t||'Enlace')})})}
+const largo=n=>[...n.nombres].sort((a,b)=>b.length-a.length)[0];
+function fichaRed(q){const n=nodos.get(q);if(!n)return'';
+ const comun=k=>[...nodos.get(k).v.keys()].filter(x=>x!==q);
+ const total=[...n.v.keys()].filter(k=>comun(k).length).length;
+ const filas=[...n.v].sort((a,b)=>nodos.get(b[0]).v.size-nodos.get(a[0]).v.size).map(([k,t])=>`<tr><td>${esc(largo(nodos.get(k)))}${comun(k).length?`<div class="motivo">También vinculado con: ${comun(k).slice(0,4).map(x=>esc(largo(nodos.get(x)))).join(' / ')}${comun(k).length>4?' y '+(comun(k).length-4)+' más':''}</div>`:''}</td><td>${esc([...t].join(', '))}</td><td><button class="ghost" data-k="${esc(k)}" onclick="consultar(this.dataset.k)">Ver (${nodos.get(k).v.size})</button></td></tr>`).join('');
+ return `<article class="ficha"><h3>${esc(largo(n))}</h3><p>${esc([...n.tipos].join(', '))}</p><p class="motivo">Vinculaciones directas: ${n.v.size} · con otros vínculos: ${total}</p><div style="overflow:auto"><table><tr><th>Vinculado</th><th>Tipo de vínculo</th><th>Sus vínculos</th></tr>${filas}</table></div></article>`}
 const campos=r=>[['Número',r.phone],['Nombre',r.name],['Alias',r.alias],['Referencia',r.reference],['Observaciones',r.notes],...Object.entries(r.extra||{})];
 function numeros(r){const n=new Set();if(limpio(r.phone).length>=6)n.add(limpio(r.phone));
  campos(r).forEach(([k,v])=>(String(v||'').match(/(?<!\d)(?:\+?51[\s-]?)?9\d{2}[\s-]?\d{3}[\s-]?\d{3}(?!\d)/g)||[]).forEach(x=>n.add(limpio(x))));return n}
@@ -174,6 +201,8 @@ function motivos(a,b){const m=[],nb=numeros(b);
  if(texto(a.alias).length>2&&texto(a.alias)===texto(b.alias))m.push('Mismo alias');return m}
 function consultar(valor){
  const q=limpio(valor||document.getElementById('q').value),out=document.getElementById('ficha');
+ const enRed=fichaRed(q);
+ if(enRed&&!records.some(r=>numeros(r).has(q))){document.getElementById('q').value=q;out.innerHTML=enRed;return}
  if(q.length<6){out.innerHTML='<p>Escriba el número completo.</p>';return}
  document.getElementById('q').value=q;
  const hallados=records.filter(r=>limpio(r.phone)===q),menciones=records.filter(r=>limpio(r.phone)!==q&&numeros(r).has(q));
@@ -182,7 +211,7 @@ function consultar(valor){
  menciones.forEach(b=>{if(!links.has(b))links.set(b,['Su registro menciona el número '+q])});
  const tarjeta=(r,extra='')=>{const vistos=new Set();return `<article class="ficha">${extra}${r.photo?`<img class="photo" src="${esc(r.photo)}" alt="">`:''}<dl>${campos(r).filter(([k,v])=>{const c=texto(v);if(!c||vistos.has(c))return false;vistos.add(c);return true}).map(([k,v])=>`<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl></article>`};
  out.innerHTML=(hallados.length?'<h3>Ficha del número '+q+'</h3>'+hallados.map(r=>tarjeta(r)).join(''):'<p>El número '+q+' no tiene ficha propia.</p>')
- +`<h3>Vinculaciones encontradas: ${links.size}</h3>`+([...links].map(([r,m])=>tarjeta(r,`<p class="motivo">${m.map(esc).join(' · ')}</p>${limpio(r.phone)?`<button class="ghost" onclick="consultar('${limpio(r.phone)}')">Ver sus vinculaciones</button>`:''}`)).join('')||'<p>Sin coincidencias en los datos cargados.</p>');
+ +`<h3>Vinculaciones encontradas: ${links.size}</h3>`+([...links].map(([r,m])=>tarjeta(r,`<p class="motivo">${m.map(esc).join(' · ')}</p>${limpio(r.phone)?`<button class="ghost" onclick="consultar('${limpio(r.phone)}')">Ver sus vinculaciones</button>`:''}`)).join('')||'<p>Sin coincidencias en los datos cargados.</p>')+enRed;
 }
 </script>
 <style>.ficha{border:1px solid var(--line);border-radius:12px;background:#0b1a32;padding:16px;margin:10px 0}.ficha dl{display:grid;grid-template-columns:minmax(100px,180px) 1fr;gap:6px 14px;margin:8px 0 0;font-size:14px}.ficha dt{color:var(--gold2)}.ficha dd{margin:0;overflow-wrap:anywhere}.motivo{color:var(--gold2);font-weight:700;margin:0 0 8px}</style>
@@ -202,14 +231,16 @@ const firebaseConfig = {
 
 const $=id=>document.getElementById(id);
 const listo=firebaseConfig.apiKey!=="PEGAR";
-let auth,db,stop,remote=new Map();
+let auth,db,stop,remote=new Map(),idsRed=[];
 records=[];
 if(listo){const a=initializeApp(firebaseConfig);auth=getAuth(a);db=getFirestore(a);
  onAuthStateChanged(auth,u=>{
   if(stop)stop();
-  if(!u){records=[];remote=new Map();$('ficha').innerHTML='';$('q').value='';$('app').style.display='none';$('login').style.display='';render();return}
+  if(!u){records=[];remote=new Map();red={e:[],l:[]};idsRed=[];armar();$('ficha').innerHTML='';$('q').value='';$('app').style.display='none';$('login').style.display='';render();return}
   stop=onSnapshot(collection(db,'registros'),q=>{
-   records=q.docs.map(d=>d.data()).sort((x,y)=>y.id.localeCompare(x.id));
+   const bloques=q.docs.filter(d=>d.id.startsWith('red-'));
+   red={e:[],l:[]};bloques.forEach(d=>{red.e.push(...d.data().e);red.l.push(...d.data().l)});armar();idsRed=bloques.map(d=>d.id);
+   records=q.docs.filter(d=>!d.id.startsWith('red-')).map(d=>d.data()).sort((x,y)=>y.id.localeCompare(x.id));
    remote=new Map(records.map(r=>[r.id,JSON.stringify(r)]));
    $('login').style.display='none';$('app').style.display='block';render();
   },()=>{alert('Esta cuenta no tiene permiso.');signOut(auth)});
@@ -231,9 +262,22 @@ window.persist=async()=>{
    await b.commit()}
  }catch(e){alert('No se pudo guardar en Firebase. Revise permisos y tamaño de las fotos.')}
 };
+async function guardarRed(todo){
+ const t=Date.now(),N=400,viejos=[...idsRed];
+ try{const b=writeBatch(db);
+  for(let i=0;i<Math.max(todo.e.length,todo.l.length);i+=N)b.set(doc(db,'registros',`red-${t}-${i/N}`),{e:todo.e.slice(i,i+N),l:todo.l.slice(i,i+N)});
+  viejos.forEach(id=>b.delete(doc(db,'registros',id)));await b.commit();$('ficha').innerHTML='';alert('Guardado.');
+ }catch(err){alert('No se pudo guardar en Firebase: '+err.code)}
+}
+window.vaciarRed=()=>{if(confirm('¿Borrar TODAS las vinculaciones cargadas?'))guardarRed({e:[],l:[]})};
 $('xl').onchange=async e=>{
  const f=e.target.files[0];if(!f)return;
  const wb=XLSX.read(await f.arrayBuffer());
+ const i2=leerI2(wb.SheetNames.map(n=>XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:''})));
+ if(i2){e.target.value='';
+  const todo=unir(red,i2),nuevas=todo.l.length-red.l.length;
+  if(!confirm(`El archivo tiene ${i2.l.length} vinculaciones; ${Math.max(nuevas,0)} son nuevas. Se sumarán a lo ya cargado. ¿Continuar?`))return;
+  await guardarRed(todo);return}
  const rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:'',raw:false});
  const norm=t=>String(t).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
  const items=rows.map(row=>{const o={};for(const k in row)o[norm(k)]=String(row[k]).trim();
