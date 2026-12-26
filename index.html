@@ -99,9 +99,14 @@ let records=[];
 try{records=JSON.parse(localStorage.getItem(STORAGE_KEY)||'[]');if(!Array.isArray(records))records=[]}catch(e){records=[]}
 let currentPhoto='';
 function enterApp(){
- const u=document.getElementById('username').value.trim(),p=document.getElementById('password').value;
- if(!u||!p){alert('Complete usuario y contraseña para continuar.');return}
- // Solo navegación visual: no valida credenciales ni protege datos.
+ const u=document.getElementById('username').value.trim();
+ const p=document.getElementById('password').value;
+ if(u !== 'delta07' || p !== 'divreint'){
+   alert('Usuario o contraseña incorrectos.');
+   return;
+ }
+ // Acceso básico de demostración: las credenciales quedan visibles en el código
+ // del navegador. No usar para proteger información confidencial.
  document.getElementById('login').style.display='none';
  document.getElementById('app').style.display='block';
  render();
