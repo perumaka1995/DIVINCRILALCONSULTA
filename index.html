@@ -29,6 +29,12 @@ input{background:var(--panel);color:var(--texto);border:1px solid var(--linea)}
 button.btn{border:0;cursor:pointer}[hidden]{display:none!important}
 #orgs div{padding:18px 20px;margin-bottom:10px;background:var(--panel);border-left:5px solid var(--oro);font-size:1.2rem;font-weight:700}
 footer{text-align:center;padding:22px;color:var(--gris);font-size:13px;border-top:1px solid var(--linea)}
+.barra{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.barra input{flex:1;min-width:220px}
+.tabla{overflow:auto;max-height:420px;border:1px solid var(--linea);margin-top:12px}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:8px 10px;border-bottom:1px solid var(--linea);text-align:left;white-space:nowrap}
+th{position:sticky;top:0;background:#163a75}
 </style>
 </head>
 <body>
@@ -50,13 +56,23 @@ footer{text-align:center;padding:22px;color:var(--gris);font-size:13px;border-to
 <section id="privado" hidden>
 <h2>Organizaciones criminales</h2>
 <div id="orgs"></div>
+<h2>Cargar Excel</h2>
+<p>La primera fila de cada hoja debe tener los títulos (NUMERO, NOMBRE, ALIAS, ORGANIZACION…). Las filas idénticas no se duplican.</p>
+<div class="barra"><input id="archivo" type="file" accept=".xlsx,.xls,.csv"><button id="subir" class="btn" type="button" disabled>Guardar en el sistema</button></div>
+<p id="estado" role="status"></p>
+<div class="tabla" id="previa" hidden></div>
+<h2>Consulta</h2>
+<div class="barra"><input id="buscar" type="search" placeholder="Número, nombre o alias"></div>
+<p id="total"></p>
+<div class="tabla" id="resultados" hidden></div>
 </section>
 </main>
 <footer>DIVREINT La Libertad · Delta 07</footer>
 <script type="module">
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/13.5.0/firebase-app.js';
 import {getAuth,signInWithEmailAndPassword,onAuthStateChanged,signOut,setPersistence,browserSessionPersistence} from 'https://www.gstatic.com/firebasejs/13.5.0/firebase-auth.js';
-import {getFirestore,collection,getDocs} from 'https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js';
+import {getFirestore,collection,getDocs,doc,writeBatch} from 'https://www.gstatic.com/firebasejs/13.5.0/firebase-firestore.js';
+import * as XLSX from 'https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs';
 
 const firebaseConfig = {
   apiKey: "AIzaSyCDlz4fwWbfAEXQYrlarBs0B2zwDzdD454",
@@ -80,10 +96,82 @@ $('acceso').onsubmit=async e=>{
 };
 $('salir').onclick=()=>signOut(auth);
 
+let nuevas=[],registros=[];
+const limpio=t=>String(t).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+
+function tabla(caja,filas){
+  caja.replaceChildren();caja.hidden=!filas.length;
+  if(!filas.length)return;
+  const cols=[...new Set(filas.flatMap(Object.keys))],t=document.createElement('table');
+  const fila=(vals,tipo)=>{const tr=t.insertRow();vals.forEach(v=>{const c=document.createElement(tipo);c.textContent=v;tr.append(c)})};
+  fila(cols,'th');filas.forEach(f=>fila(cols.map(c=>f[c]??''),'td'));
+  caja.append(t);
+}
+
+$('archivo').onchange=async e=>{
+  nuevas=[];$('subir').disabled=true;tabla($('previa'),[]);
+  const f=e.target.files[0];if(!f)return;
+  try{
+    const libro=XLSX.read(await f.arrayBuffer());
+    for(const hoja of libro.SheetNames){
+      for(const r of XLSX.utils.sheet_to_json(libro.Sheets[hoja],{defval:'',raw:false})){
+        const o={};
+        for(const [k,v] of Object.entries(r)){const c=k.trim().toUpperCase();if(c&&!c.startsWith('__'))o[c]=String(v).trim()}
+        if(Object.values(o).some(Boolean))nuevas.push(o);
+      }
+    }
+    tabla($('previa'),nuevas.slice(0,50));
+    $('estado').textContent=nuevas.length+' filas leídas (vista previa: máximo 50).';
+    $('subir').disabled=!nuevas.length;
+  }catch(err){$('estado').textContent='No se pudo leer el archivo: '+err.message}
+};
+
+async function huella(o){
+  const txt=JSON.stringify(Object.keys(o).sort().map(k=>[k,o[k]]));
+  const h=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(txt));
+  return [...new Uint8Array(h)].map(b=>b.toString(16).padStart(2,'0')).join('');
+}
+
+$('subir').onclick=async()=>{
+  $('subir').disabled=true;
+  let hechas=0;
+  try{
+    for(let i=0;i<nuevas.length;i+=400){
+      const lote=writeBatch(db),parte=nuevas.slice(i,i+400);
+      for(const o of parte)lote.set(doc(db,'registros',await huella(o)),o);
+      await lote.commit();
+      hechas+=parte.length;$('estado').textContent='Guardando… '+hechas+' de '+nuevas.length;
+    }
+    $('estado').textContent='Listo: '+hechas+' filas guardadas.';
+    $('archivo').value='';tabla($('previa'),[]);
+    await cargar();
+  }catch(err){$('estado').textContent='Error tras '+hechas+' filas: '+(err.code||err.message);$('subir').disabled=false}
+};
+
+async function cargar(){
+  try{
+    const r=await getDocs(collection(db,'registros'));
+    registros=r.docs.map(d=>d.data());
+    $('total').textContent=registros.length+' registros en el sistema.';
+    buscar();
+  }catch(err){$('total').textContent='No se pudieron leer los registros: '+err.code}
+}
+
+function buscar(){
+  const q=limpio($('buscar').value.trim());
+  const hallados=q?registros.filter(r=>Object.values(r).some(v=>limpio(v).includes(q))):[];
+  tabla($('resultados'),hallados.slice(0,200));
+  if(q)$('total').textContent=hallados.length+' coincidencias de '+registros.length+' registros.';
+}
+$('buscar').oninput=buscar;
+
 onAuthStateChanged(auth,async user=>{
   $('acceso').hidden=!!user;$('salir').hidden=$('privado').hidden=!user;
   $('orgs').replaceChildren();$('aviso').textContent=user?'Sesión iniciada: '+user.email:'';
+  nuevas=[];registros=[];tabla($('previa'),[]);tabla($('resultados'),[]);
+  $('archivo').value=$('buscar').value='';$('estado').textContent=$('total').textContent='';$('subir').disabled=true;
   if(!user)return;
+  cargar();
   try{
     const r=await getDocs(collection(db,'organizaciones'));
     r.forEach(d=>{const f=document.createElement('div');f.textContent=d.data().nombre||d.id;$('orgs').append(f)});
