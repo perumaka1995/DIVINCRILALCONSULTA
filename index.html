@@ -185,8 +185,15 @@ function armar(){nodos=new Map();
  red.l.forEach(l=>{const a=nodo(l.a),b=nodo(l.b);if(a===b)return;
   [[a,b],[b,a]].forEach(([x,y])=>{const v=nodos.get(x).v;if(!v.has(y))v.set(y,new Set());v.get(y).add(l.t||'Enlace')})});
  listaTitulares()}
+function cruces(){const tit=k=>[...nodos.get(k).tipos].some(t=>t.startsWith('Titular'));
+ return [...nodos].map(([k,n])=>[k,[...n.v.keys()].filter(tit),tit(k)]).filter(([k,t,es])=>t.length>1||(es&&t.length))}
 function listaTitulares(){const f=document.getElementById('ficha');if(!f)return;
  let c=document.getElementById('titulares');if(!c){c=document.createElement('div');c.id='titulares';c.style.cssText='display:flex;flex-wrap:wrap;gap:8px;margin:10px 0';f.before(c)}
+ let v=document.getElementById('cruces');if(!v){v=document.createElement('div');v.id='cruces';c.after(v)}
+ const x=cruces(),nom=k=>esc(largo(nodos.get(k))),vistos=new Set();
+ const filas=x.flatMap(([k,t,es])=>{if(!es)return[`<tr><td>${nom(k)}</td><td>${t.map(nom).join(' / ')}</td></tr>`];
+  return t.filter(o=>{const id=[k,o].sort().join('|');if(vistos.has(id))return false;vistos.add(id);return true}).map(o=>`<tr><td>${nom(k)} (titular)</td><td>${nom(o)}</td></tr>`)});
+ v.innerHTML=filas.length?`<article class="ficha"><h3>Vinculaciones entre titulares: ${filas.length}</h3><div style="overflow:auto"><table><tr><th>Número que se cruza</th><th>Vinculado con</th></tr>${filas.join('')}</table></div></article>`:'';
  c.innerHTML=[...nodos].filter(([k,n])=>[...n.tipos].some(t=>t.startsWith('Titular'))).map(([k,n])=>`<button class="ghost" data-k="${esc(k)}" onclick="consultar(this.dataset.k)">${esc(largo(n))} (${n.v.size})</button>`).join('')}
 const largo=n=>[...n.nombres].sort((a,b)=>b.length-a.length)[0];
 const partes=k=>{const s=largo(nodos.get(k)),m=s.match(/^(\S*\d\S*)\s*(.*)$/);return m?[m[1],m[2]]:[s,'']};
@@ -301,7 +308,7 @@ $('xl').onchange=async e=>{
  const i2=leerI2(wb.SheetNames.map(n=>XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,defval:''})));
  if(i2){e.target.value='';
   const todo=unir(red,i2),nuevas=todo.l.length-red.l.length;
-  if(!confirm(`El archivo tiene ${i2.l.length} vinculaciones; ${Math.max(nuevas,0)} son nuevas. Se sumarán a lo ya cargado. ¿Continuar?`))return;
+  if(!confirm(`Se leyeron ${i2.l.length} filas de contactos; ${Math.max(nuevas,0)} no estaban cargadas. ¿Continuar?`))return;
   await guardarRed(todo);return}
  const rows=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:'',raw:false});
  const norm=t=>String(t).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
