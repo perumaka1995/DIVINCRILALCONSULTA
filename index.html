@@ -170,7 +170,7 @@ function leerI2(hojas){
  hojas.forEach(h=>{const f0=h.find(f=>/^\d{8,15}$/.test(String(f[1]).trim())&&texto(f[6]).startsWith('comunicacion'));
   if(f0){ok=true;const junta=(n,m)=>(String(n).trim()+' '+String(m||'').replace(/\s+/g,' ').trim()).trim();
    h.forEach(f=>{if(!/^\d{8,15}$/.test(String(f[1]).trim())||!String(f[3]).trim())return;const A=junta(f[1],f[0]),B=junta(f[3],f[4]);
-    red.e.push({n:A,t:'Titular · '+(f[2]||'')},{n:B,t:String(f[5]||'')});red.l.push({a:A,b:B,t:[f[6],f[8]].filter(Boolean).join(' · ')})});return}
+    red.e.push({n:A,t:'Titular · '+(f[2]||'')},{n:B,t:String(f[5]||'')});red.l.push({a:A,b:B,t:[f[6],f[8]].filter(Boolean).join(' · '),f:String(f[7]||'')})});return}
   const t=(h[0]||[]).map(texto),i=n=>t.indexOf(n),a=i('entidad a'),b=i('entidad b'),et=i('etiqueta'),ti=i('tipo');
   if(a>=0&&b>=0){ok=true;h.slice(1).forEach(f=>{if(f[a]&&f[b])red.l.push({a:String(f[a]),b:String(f[b]),t:[f[et],f[ti]].filter(x=>x&&x!=='Enlace').join(' · ')})})}
   else if(et>=0&&i('identidad')>=0)h.slice(1).forEach(f=>{if(f[et])red.e.push({n:String(f[et]),t:String(f[ti]||'')})})});
@@ -183,13 +183,19 @@ function armar(){nodos=new Map();
  const nodo=n=>{const k=clave(n);if(!nodos.has(k))nodos.set(k,{nombres:new Set(),tipos:new Set(),v:new Map()});nodos.get(k).nombres.add(n);return k};
  red.e.forEach(e=>{const k=nodo(e.n);if(e.t)nodos.get(k).tipos.add(e.t)});
  red.l.forEach(l=>{const a=nodo(l.a),b=nodo(l.b);if(a===b)return;
-  [[a,b],[b,a]].forEach(([x,y])=>{const v=nodos.get(x).v;if(!v.has(y))v.set(y,new Set());v.get(y).add(l.t||'Enlace')})})}
+  [[a,b],[b,a]].forEach(([x,y])=>{const v=nodos.get(x).v;if(!v.has(y))v.set(y,new Set());v.get(y).add(l.t||'Enlace')})});
+ listaTitulares()}
+function listaTitulares(){const f=document.getElementById('ficha');if(!f)return;
+ let c=document.getElementById('titulares');if(!c){c=document.createElement('div');c.id='titulares';c.style.cssText='display:flex;flex-wrap:wrap;gap:8px;margin:10px 0';f.before(c)}
+ c.innerHTML=[...nodos].filter(([k,n])=>[...n.tipos].some(t=>t.startsWith('Titular'))).map(([k,n])=>`<button class="ghost" data-k="${esc(k)}" onclick="consultar(this.dataset.k)">${esc(largo(n))} (${n.v.size})</button>`).join('')}
 const largo=n=>[...n.nombres].sort((a,b)=>b.length-a.length)[0];
+const partes=k=>{const s=largo(nodos.get(k)),m=s.match(/^(\S*\d\S*)\s*(.*)$/);return m?[m[1],m[2]]:[s,'']};
+const fuente=(a,b)=>[...new Set(red.l.filter(l=>{const x=clave(l.a),y=clave(l.b);return(x===a&&y===b)||(x===b&&y===a)}).map(l=>l.f).filter(Boolean))].join(', ');
 function fichaRed(q){const n=nodos.get(q);if(!n)return'';
  const comun=k=>[...nodos.get(k).v.keys()].filter(x=>x!==q);
  const total=[...n.v.keys()].filter(k=>comun(k).length).length;
- const filas=[...n.v].sort((a,b)=>nodos.get(b[0]).v.size-nodos.get(a[0]).v.size).map(([k,t])=>`<tr><td>${esc(largo(nodos.get(k)))}${comun(k).length?`<div class="motivo">También vinculado con: ${comun(k).slice(0,4).map(x=>esc(largo(nodos.get(x)))).join(' / ')}${comun(k).length>4?' y '+(comun(k).length-4)+' más':''}</div>`:''}</td><td>${esc([...t].join(', '))}</td><td><button class="ghost" data-k="${esc(k)}" onclick="consultar(this.dataset.k)">Ver (${nodos.get(k).v.size})</button></td></tr>`).join('');
- return `<article class="ficha"><h3>${esc(largo(n))}</h3><p>${esc([...n.tipos].join(', '))}</p><p class="motivo">Vinculaciones directas: ${n.v.size} · con otros vínculos: ${total}</p><div style="overflow:auto"><table><tr><th>Vinculado</th><th>Tipo de vínculo</th><th>Sus vínculos</th></tr>${filas}</table></div></article>`}
+ const filas=[...n.v].map(([k,t])=>`<tr><td>${esc(partes(k)[0])}</td><td>${esc(partes(k)[1])}${comun(k).length?`<div class="motivo">También vinculado con: ${comun(k).slice(0,4).map(x=>esc(largo(nodos.get(x)))).join(' / ')}${comun(k).length>4?' y '+(comun(k).length-4)+' más':''}</div>`:''}</td><td>${esc([...nodos.get(k).tipos].filter(x=>!x.startsWith('Titular')).join(', '))}</td><td>${esc([...t].join(', '))}</td><td>${esc(fuente(q,k))}</td><td><button class="ghost" data-k="${esc(k)}" onclick="consultar(this.dataset.k)">Ver (${nodos.get(k).v.size})</button> <button class="ghost" data-a="${esc(q)}" data-b="${esc(k)}" onclick="editarContacto(this.dataset.b,this.dataset.a)">Modificar</button> <button class="ghost" data-a="${esc(q)}" data-b="${esc(k)}" onclick="quitarVinculo(this.dataset.a,this.dataset.b)">Quitar</button></td></tr>`).join('');
+ return `<article class="ficha"><h3>${esc(largo(n))}</h3><p>${esc([...n.tipos].join(', '))}</p><p class="motivo">Vinculaciones directas: ${n.v.size} · con otros vínculos: ${total}</p><p><button class="ghost" data-k="${esc(q)}" onclick="agregarContacto(this.dataset.k)">+ Agregar contacto</button> <button class="ghost" data-k="${esc(q)}" onclick="editarContacto(this.dataset.k,this.dataset.k)">Modificar nombre</button></p><div style="overflow:auto"><table><tr><th>Número / usuario</th><th>Nombre</th><th>País</th><th>Tipo de vínculo · Fecha</th><th>Fuente</th><th>Sus vínculos</th></tr>${filas}</table></div></article>`}
 const campos=r=>[['Número',r.phone],['Nombre',r.name],['Alias',r.alias],['Referencia',r.reference],['Observaciones',r.notes],...Object.entries(r.extra||{})];
 function numeros(r){const n=new Set();if(limpio(r.phone).length>=6)n.add(limpio(r.phone));
  campos(r).forEach(([k,v])=>(String(v||'').match(/(?<!\d)(?:\+?51[\s-]?)?9\d{2}[\s-]?\d{3}[\s-]?\d{3}(?!\d)/g)||[]).forEach(x=>n.add(limpio(x))));return n}
@@ -200,10 +206,10 @@ function motivos(a,b){const m=[],nb=numeros(b);
  if(texto(a.name).includes(' ')&&texto(a.name)===texto(b.name))m.push('Mismo nombre (verificar homonimia)');
  if(texto(a.alias).length>2&&texto(a.alias)===texto(b.alias))m.push('Mismo alias');return m}
 function consultar(valor){
- const q=limpio(valor||document.getElementById('q').value),out=document.getElementById('ficha');
+ const v0=valor||document.getElementById('q').value,q=nodos.has(v0)?v0:limpio(v0),out=document.getElementById('ficha');
  const enRed=fichaRed(q);
  if(enRed&&!records.some(r=>numeros(r).has(q))){document.getElementById('q').value=q;out.innerHTML=enRed;return}
- if(q.length<6){out.innerHTML='<p>Escriba el número completo.</p>';return}
+ if(q.length<6&&!enRed){out.innerHTML='<p>Escriba el número completo.</p>';return}
  document.getElementById('q').value=q;
  const hallados=records.filter(r=>limpio(r.phone)===q),menciones=records.filter(r=>limpio(r.phone)!==q&&numeros(r).has(q));
  const links=new Map();
@@ -269,6 +275,25 @@ async function guardarRed(todo){
   viejos.forEach(id=>b.delete(doc(db,'registros',id)));await b.commit();$('ficha').innerHTML='';alert('Guardado.');
  }catch(err){alert('No se pudo guardar en Firebase: '+err.code)}
 }
+const copia=()=>({e:red.e.map(o=>({...o})),l:red.l.map(o=>({...o}))});
+const unido=(num,nom)=>(num.trim()+' '+nom.trim()).trim();
+async function aplicar(todo,k){await guardarRed(todo);consultar(k)}
+window.agregarContacto=async k=>{
+ const num=prompt('Número o usuario del contacto:');if(!num||!num.trim())return;
+ const nom=prompt('Nombre del contacto (puede quedar vacío):');if(nom===null)return;
+ const todo=copia(),n=unido(num,nom);
+ todo.l.push({a:largo(nodos.get(k)),b:n,t:'Agregado manualmente'});todo.e.push({n,t:''});
+ await aplicar(todo,k)};
+window.editarContacto=async(k,volver)=>{
+ const act=largo(nodos.get(k)),n=prompt('Modifique número y nombre:',act);if(!n||!n.trim()||n===act)return;
+ const todo=copia();
+ todo.e.forEach(o=>{if(clave(o.n)===k)o.n=n.trim()});
+ todo.l.forEach(o=>{if(clave(o.a)===k)o.a=n.trim();if(clave(o.b)===k)o.b=n.trim()});
+ await aplicar(todo,volver===k?clave(n.trim()):volver)};
+window.quitarVinculo=async(a,b)=>{
+ if(!confirm('¿Quitar esta vinculación?'))return;const todo=copia();
+ todo.l=todo.l.filter(o=>{const x=clave(o.a),y=clave(o.b);return!((x===a&&y===b)||(x===b&&y===a))});
+ await aplicar(todo,a)};
 window.vaciarRed=()=>{if(confirm('¿Borrar TODAS las vinculaciones cargadas?'))guardarRed({e:[],l:[]})};
 $('xl').onchange=async e=>{
  const f=e.target.files[0];if(!f)return;
